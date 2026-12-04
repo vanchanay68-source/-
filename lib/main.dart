@@ -444,3 +444,706 @@ class _MotorHomePageState extends State<MotorHomePage>
       });
     }
   }
+  Widget rgbPanel({
+    required Widget child,
+    double radius = 18,
+  }) {
+    return AnimatedBuilder(
+      animation: _rgbController,
+      builder: (context, _) {
+        return Container(
+          padding: const EdgeInsets.all(2.5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            gradient: SweepGradient(
+              transform: GradientRotation(
+                _rgbController.value * 2 * math.pi,
+              ),
+              colors: const [
+                Colors.red,
+                Colors.orange,
+                Colors.yellow,
+                Colors.green,
+                Colors.cyan,
+                Colors.blue,
+                Colors.purple,
+                Colors.pink,
+                Colors.red,
+              ],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.purple.withValues(alpha: 0.20),
+                blurRadius: 12,
+                spreadRadius: 1,
+              ),
+            ],
+          ),
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF10101D),
+              borderRadius: BorderRadius.circular(
+                radius - 2,
+              ),
+            ),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget sectionTitle(String title, IconData icon) {
+    return Row(
+      children: [
+        Icon(
+          icon,
+          color: Colors.cyanAccent,
+          size: 23,
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget motorButton({
+    required IconData icon,
+    required String text,
+    required String command,
+    double size = 90,
+    Color color = Colors.cyan,
+  }) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: ElevatedButton(
+        onPressed: () {
+          sendCommand(command);
+        },
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFF19192A),
+          foregroundColor: color,
+          elevation: 8,
+          shadowColor: color.withValues(alpha: 0.5),
+          shape: CircleBorder(
+            side: BorderSide(
+              color: color,
+              width: 1.5,
+            ),
+          ),
+          padding: EdgeInsets.zero,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 35),
+            const SizedBox(height: 4),
+            Text(
+              text,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget stopButton() {
+    return SizedBox(
+      width: 90,
+      height: 90,
+      child: ElevatedButton(
+        onPressed: () {
+          sendCommand("S");
+        },
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFF35101D),
+          foregroundColor: Colors.redAccent,
+          elevation: 10,
+          shadowColor: Colors.red,
+          shape: const CircleBorder(
+            side: BorderSide(
+              color: Colors.redAccent,
+              width: 2,
+            ),
+          ),
+        ),
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.stop, size: 38),
+            Text(
+              "หยุด",
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget speedSlider({
+    required String title,
+    required String subtitle,
+    required int speed,
+    required Color color,
+    required ValueChanged<double> onChanged,
+    required ValueChanged<double> onChangeEnd,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF171725),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: color.withValues(alpha: 0.65),
+          width: 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.10),
+            blurRadius: 10,
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              color: color,
+              fontWeight: FontWeight.bold,
+              fontSize: 17,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: const TextStyle(
+              color: Colors.white60,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              const Text(
+                "ความเร็วปัจจุบัน",
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 13,
+                ),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    "$speed",
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 30,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.only(
+                      bottom: 5,
+                      left: 4,
+                    ),
+                    child: Text(
+                      "/ 250",
+                      style: TextStyle(
+                        color: Colors.white54,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: color,
+              inactiveTrackColor: Colors.white12,
+              thumbColor: color,
+              overlayColor: color.withValues(alpha: 0.15),
+              trackHeight: 5,
+              thumbShape: const RoundSliderThumbShape(
+                enabledThumbRadius: 9,
+              ),
+            ),
+            child: Slider(
+              min: 0,
+              max: 250,
+              divisions: 250,
+              value: speed.clamp(0, 250).toDouble(),
+              label: "$speed",
+              onChanged: onChanged,
+              onChangeEnd: onChangeEnd,
+            ),
+          ),
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                "0",
+                style: TextStyle(
+                  color: Colors.white54,
+                  fontSize: 11,
+                ),
+              ),
+              Text(
+                "125",
+                style: TextStyle(
+                  color: Colors.white54,
+                  fontSize: 11,
+                ),
+              ),
+              Text(
+                "250",
+                style: TextStyle(
+                  color: Colors.white54,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF080812),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF080812),
+        centerTitle: true,
+        title: const Text(
+          "WOLFFIA RGB",
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 2,
+          ),
+        ),
+      ),
+      body: SafeArea(
+        child: AnimatedBuilder(
+          animation: _rgbController,
+          builder: (context, _) {
+            return Container(
+              margin: const EdgeInsets.fromLTRB(
+                8,
+                5,
+                8,
+                8,
+              ),
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                gradient: SweepGradient(
+                  transform: GradientRotation(
+                    _rgbController.value * 2 * math.pi,
+                  ),
+                  colors: const [
+                    Colors.red,
+                    Colors.orange,
+                    Colors.yellow,
+                    Colors.green,
+                    Colors.cyan,
+                    Colors.blue,
+                    Colors.purple,
+                    Colors.pink,
+                    Colors.red,
+                  ],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.cyan.withValues(alpha: 0.12),
+                    blurRadius: 15,
+                  ),
+                ],
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0C0C17),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    children: [
+                      const Text(
+                        "SMART HARVESTER CONTROL",
+                        style: TextStyle(
+                          color: Colors.cyanAccent,
+                          fontSize: 12,
+                          letterSpacing: 2,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 15),
+                      rgbPanel(
+                        child: Padding(
+                          padding: const EdgeInsets.all(15),
+                          child: Column(
+                            children: [
+                              Icon(
+                                isConnected
+                                    ? Icons.bluetooth_connected
+                                    : Icons.bluetooth_disabled,
+                                size: 38,
+                                color: isConnected
+                                    ? Colors.greenAccent
+                                    : Colors.grey,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                statusText,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: isConnected
+                                      ? Colors.greenAccent
+                                      : Colors.white70,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 15),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: isScanning
+                                  ? null
+                                  : scanForESP32,
+                              icon: const Icon(
+                                Icons.search,
+                              ),
+                              label: Text(
+                                isScanning
+                                    ? "กำลังค้นหา..."
+                                    : "ค้นหา ESP32",
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor:
+                                    const Color(0xFF172B42),
+                                foregroundColor:
+                                    Colors.cyanAccent,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: isConnected
+                                  ? disconnectESP32
+                                  : null,
+                              icon: const Icon(
+                                Icons.bluetooth_disabled,
+                              ),
+                              label: const Text(
+                                "ตัดการเชื่อมต่อ",
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor:
+                                    const Color(0xFF351522),
+                                foregroundColor:
+                                    Colors.redAccent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      if (scanResults.isNotEmpty)
+                        Container(
+                          constraints: const BoxConstraints(
+                            maxHeight: 150,
+                          ),
+                          child: ListView.builder(
+                            shrinkWrap: true,
+                            itemCount: scanResults.length,
+                            itemBuilder: (context, index) {
+                              final result = scanResults[index];
+                              final device = result.device;
+                              final name = device.platformName;
+
+                              if (name.isEmpty) {
+                                return const SizedBox();
+                              }
+
+                              return ListTile(
+                                leading: const Icon(
+                                  Icons.bluetooth,
+                                  color: Colors.cyanAccent,
+                                ),
+                                title: Text(name),
+                                subtitle: Text(
+                                  device.remoteId.str,
+                                ),
+                                trailing: ElevatedButton(
+                                  onPressed: () {
+                                    connectToESP32(device);
+                                  },
+                                  child: const Text(
+                                    "เชื่อมต่อ",
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      const SizedBox(height: 20),
+                      rgbPanel(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            children: [
+                              sectionTitle(
+                                "มอเตอร์ใบพัด",
+                                Icons.air,
+                              ),
+                              const SizedBox(height: 5),
+                              const Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  "PROPELLER M1 + M2",
+                                  style: TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 11,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              motorButton(
+                                icon: Icons.keyboard_arrow_up,
+                                text: "เดินหน้า",
+                                command: "F",
+                              ),
+                              const SizedBox(height: 15),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.center,
+                                children: [
+                                  motorButton(
+                                    icon:
+                                        Icons.keyboard_arrow_left,
+                                    text: "ซ้าย",
+                                    command: "L",
+                                  ),
+                                  const SizedBox(width: 12),
+                                  stopButton(),
+                                  const SizedBox(width: 12),
+                                  motorButton(
+                                    icon:
+                                        Icons.keyboard_arrow_right,
+                                    text: "ขวา",
+                                    command: "R",
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 15),
+                              motorButton(
+                                icon: Icons.keyboard_arrow_down,
+                                text: "ถอยหลัง",
+                                command: "B",
+                              ),
+                              const SizedBox(height: 20),
+                              speedSlider(
+                                title: "PROPELLER SPEED",
+                                subtitle:
+                                    "ปรับความเร็วใบพัด M1 และ M2 พร้อมกัน",
+                                speed: propellerSpeed,
+                                color: Colors.cyanAccent,
+                                onChanged: (value) {
+                                  setState(() {
+                                    propellerSpeed =
+                                        value.round();
+                                  });
+                                },
+                                onChangeEnd: (value) {
+                                  sendSpeedCommand(
+                                    "P",
+                                    value.round(),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      rgbPanel(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            children: [
+                              sectionTitle(
+                                "มอเตอร์สายพาน",
+                                Icons.conveyor_belt,
+                              ),
+                              const SizedBox(height: 5),
+                              const Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  "CONVEYOR BELT M3",
+                                  style: TextStyle(
+                                    color: Colors.white54,
+                                    fontSize: 11,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      onPressed: () {
+                                        sendCommand("V");
+                                      },
+                                      icon: const Icon(
+                                        Icons.play_arrow,
+                                      ),
+                                      label: const Text(
+                                        "เปิดสายพาน",
+                                      ),
+                                      style:
+                                          ElevatedButton.styleFrom(
+                                        backgroundColor:
+                                            const Color(0xFF123D2B),
+                                        foregroundColor:
+                                            Colors.greenAccent,
+                                        padding:
+                                            const EdgeInsets.symmetric(
+                                          vertical: 15,
+                                        ),
+                                        side: const BorderSide(
+                                          color: Colors.greenAccent,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      onPressed: () {
+                                        sendCommand("X");
+                                      },
+                                      icon: const Icon(
+                                        Icons.stop,
+                                      ),
+                                      label: const Text(
+                                        "ปิดสายพาน",
+                                      ),
+                                      style:
+                                          ElevatedButton.styleFrom(
+                                        backgroundColor:
+                                            const Color(0xFF3A1421),
+                                        foregroundColor:
+                                            Colors.redAccent,
+                                        padding:
+                                            const EdgeInsets.symmetric(
+                                          vertical: 15,
+                                        ),
+                                        side: const BorderSide(
+                                          color: Colors.redAccent,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 20),
+                              speedSlider(
+                                title: "CONVEYOR SPEED",
+                                subtitle:
+                                    "ปรับความเร็วสายพาน M3 แยกอิสระ",
+                                speed: beltSpeed,
+                                color: Colors.greenAccent,
+                                onChanged: (value) {
+                                  setState(() {
+                                    beltSpeed =
+                                        value.round();
+                                  });
+                                },
+                                onChangeEnd: (value) {
+                                  sendSpeedCommand(
+                                    "T",
+                                    value.round(),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      const Text(
+                        "WOLFFIA HARVESTER SYSTEM",
+                        style: TextStyle(
+                          color: Colors.white38,
+                          fontSize: 10,
+                          letterSpacing: 2,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        "RGB GAMING CONTROL INTERFACE",
+                        style: TextStyle(
+                          color: Colors.purpleAccent,
+                          fontSize: 9,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _stopHeartbeat();
+    _failsafeSyncTimer?.cancel();
+    _rgbController.dispose();
+    scanSubscription?.cancel();
+    connectionSubscription?.cancel();
+    super.dispose();
+  }
+}
