@@ -148,9 +148,7 @@ class _MotorHomePageState extends State<MotorHomePage>
             withoutResponse: true,
           );
           _lastCommandSentAt = DateTime.now();
-        } catch (_) {
-          // ปล่อยให้ connectionState listener จัดการเมื่อหลุด
-        }
+        } catch (_) {}
       },
     );
   }
@@ -335,9 +333,11 @@ class _MotorHomePageState extends State<MotorHomePage>
       return;
     }
 
+    final upperCmd = command.trim().toUpperCase();
+
     try {
       await motorCharacteristic!.write(
-        command.codeUnits,
+        upperCmd.codeUnits,
         withoutResponse: false,
       );
 
@@ -346,19 +346,19 @@ class _MotorHomePageState extends State<MotorHomePage>
       if (!mounted) return;
 
       setState(() {
-        if (command == "F" ||
-            command == "B" ||
-            command == "L" ||
-            command == "R") {
+        if (upperCmd == "F" ||
+            upperCmd == "B" ||
+            upperCmd == "L" ||
+            upperCmd == "R") {
           _propellerActive = propellerSpeed > 0;
-        } else if (command == "S") {
+        } else if (upperCmd == "S") {
           _propellerActive = false;
-        } else if (command == "V") {
+        } else if (upperCmd == "V") {
           _beltActive = beltSpeed > 0;
-        } else if (command == "X") {
+        } else if (upperCmd == "X") {
           _beltActive = false;
         }
-        statusText = "ส่งคำสั่ง: $command";
+        statusText = "ส่งคำสั่ง: $upperCmd";
       });
     } catch (e) {
       if (mounted) {
@@ -382,9 +382,10 @@ class _MotorHomePageState extends State<MotorHomePage>
     }
 
     final clampedSpeed = speed.clamp(0, 250);
+    final upperType = type.trim().toUpperCase();
 
     try {
-      final command = "$type$clampedSpeed";
+      final command = "$upperType$clampedSpeed";
 
       await motorCharacteristic!.write(
         command.codeUnits,
@@ -396,12 +397,12 @@ class _MotorHomePageState extends State<MotorHomePage>
       if (!mounted) return;
 
       setState(() {
-        if (type == "P") {
+        if (upperType == "P") {
           propellerSpeed = clampedSpeed;
           if (clampedSpeed == 0) {
             _propellerActive = false;
           }
-        } else if (type == "T") {
+        } else if (upperType == "T") {
           beltSpeed = clampedSpeed;
           if (clampedSpeed == 0) {
             _beltActive = false;
