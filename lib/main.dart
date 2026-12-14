@@ -1,8 +1,11 @@
+
 import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 
 // ======================================================
 // ESP32 BLE UUID
@@ -80,10 +83,71 @@ class _MotorHomePageState extends State<MotorHomePage>
   List<ScanResult> scanResults = [];
 
   StreamSubscription<List<ScanResult>>? scanSubscription;
-  StreamSubscription<BluetoothConnectionState>? connectionSubscription;
+  StreamSubscription<BluetoothConnectionState>?
+      connectionSubscription;
+  StreamSubscription<BluetoothAdapterState>?
+      _adapterSubscription;
+
+  // ======================================================
+  // SPEECH
+  // ======================================================
+
+  final FlutterTts _flutterTts = FlutterTts();
+
+  bool speechEnabled = true;
+  bool _scanSuccessAnnounced = false;
+
+  Future<void> _initSpeech() async {
+    try {
+      await _flutterTts.setLanguage('th-TH');
+      await _flutterTts.setSpeechRate(0.45);
+      await _flutterTts.setVolume(1.0);
+      await _flutterTts.setPitch(1.0);
+    } catch (e) {
+      debugPrint('TTS INIT ERROR: $e');
+    }
+  }
+
+  Future<void> _speak(String message) async {
+    if (!speechEnabled) return;
+
+    try {
+      await _flutterTts.stop();
+      await _flutterTts.speak(message);
+    } catch (e) {
+      debugPrint('TTS ERROR: $e');
+    }
+  }
+
+  Future<void> _toggleSpeech(bool enabled) async {
+    setState(() => speechEnabled = enabled);
+
+    if (enabled) {
+      await _speak('เปิดเสียงพูดแล้ว');
+    } else {
+      await _flutterTts.stop();
+    }
+  }
+
+  // ======================================================
+  // VIBRATION
+  // ======================================================
+
+  Future<void> _vibrateOnce() async {
+    try {
+      await HapticFeedback.mediumImpact();
+    } catch (e) {
+      debugPrint('VIBRATION ERROR: $e');
+    }
+  }
+
+  // ======================================================
+  // TIMERS
+  // ======================================================
 
   Timer? _heartbeatTimer;
   Timer? _failsafeSyncTimer;
+
   DateTime? _lastCommandSentAt;
 
   // ความเร็วใบพัด M1 + M2
@@ -92,12 +156,15 @@ class _MotorHomePageState extends State<MotorHomePage>
   // ความเร็วสายพาน M3
   int beltSpeed = 150;
 
-  // สถานะการทำงานเพื่อซิงก์กับ Failsafe 2000 ms ของ ESP32
   bool _propellerActive = false;
   bool _beltActive = false;
 
   // RGB animation
   late AnimationController _rgbController;
+
+  // ======================================================
+  // INIT
+  // ======================================================
 
   @override
   void initState() {
@@ -108,47 +175,85 @@ class _MotorHomePageState extends State<MotorHomePage>
       duration: const Duration(seconds: 5),
     )..repeat();
 
+    _initSpeech();
     _startFailsafeSyncWatcher();
     checkBluetooth();
+
+    _adapterSubscription =
+        FlutterBluePlus.adapterState.listen((state) {
+      if (!mounted) return;
+
+      final isOn = state == BluetoothAdapterState.on;
+
+      setState(() {
+        if (!isOn && !isConnected) {
+          statusText = 'กรุณาเปิด Bluetooth';
+        }
+
+        if (isOn && !isConnected) {
+          statusText = 'Bluetooth พร้อมใช้งาน';
+        }
+      });
+    });
   }
+
+  // ======================================================
+  // FAILSAFE SYNC WATCHER
+  // ======================================================
 
   void _startFailsafeSyncWatcher() {
     _failsafeSyncTimer?.cancel();
+
     _failsafeSyncTimer = Timer.periodic(
       const Duration(milliseconds: 250),
       (_) {
         if (!mounted || !isConnected) return;
+
         if (!_propellerActive && !_beltActive) return;
         if (_lastCommandSentAt == null) return;
 
-        final elapsedMs =
-            DateTime.now().difference(_lastCommandSentAt!).inMilliseconds;
+        final elapsedMs = DateTime.now()
+            .difference(_lastCommandSentAt!)
+            .inMilliseconds;
+
         if (elapsedMs >= 2000) {
           setState(() {
             _propellerActive = false;
             _beltActive = false;
             propellerSpeed = 0;
             beltSpeed = 0;
-            statusText = "Failsafe Timeout: รีเซ็ตความเร็วเป็น 0";
+            statusText =
+                "Failsafe Timeout: รีเซ็ตความเร็วเป็น 0";
           });
         }
       },
     );
   }
 
+  // ======================================================
+  // HEARTBEAT
+  // ======================================================
+
   void _startHeartbeat() {
     _heartbeatTimer?.cancel();
+
     _heartbeatTimer = Timer.periodic(
       const Duration(milliseconds: 900),
       (_) async {
-        if (!isConnected || motorCharacteristic == null) return;
+        if (!isConnected || motorCharacteristic == null) {
+          return;
+        }
+
         try {
           await motorCharacteristic!.write(
             "K".codeUnits,
             withoutResponse: true,
           );
+
           _lastCommandSentAt = DateTime.now();
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('HEARTBEAT ERROR: $e');
+        }
       },
     );
   }
@@ -158,9 +263,14 @@ class _MotorHomePageState extends State<MotorHomePage>
     _heartbeatTimer = null;
   }
 
+  // ======================================================
+  // CHECK BLUETOOTH
+  // ======================================================
+
   Future<void> checkBluetooth() async {
     try {
-      final state = await FlutterBluePlus.adapterState.first;
+      final state =
+          await FlutterBluePlus.adapterState.first;
 
       if (!mounted) return;
 
@@ -178,6 +288,10 @@ class _MotorHomePageState extends State<MotorHomePage>
     }
   }
 
+  // ======================================================
+  // SCAN ONLY ESP32_MOTOR
+  // ======================================================
+
   Future<void> scanForESP32() async {
     if (isScanning) return;
 
@@ -185,9 +299,13 @@ class _MotorHomePageState extends State<MotorHomePage>
         await FlutterBluePlus.adapterState.first;
 
     if (bluetoothState != BluetoothAdapterState.on) {
-      setState(() {
-        statusText = "กรุณาเปิด Bluetooth ก่อน";
-      });
+      if (mounted) {
+        setState(() {
+          statusText = "กรุณาเปิด Bluetooth ก่อน";
+        });
+      }
+
+      await _speak("กรุณาเปิดบลูทูธเพื่อเชื่อมแอป");
       return;
     }
 
@@ -197,41 +315,108 @@ class _MotorHomePageState extends State<MotorHomePage>
       statusText = "กำลังค้นหา ESP32...";
     });
 
+    _scanSuccessAnnounced = false;
+
+    await _speak("กำลังค้นหา");
+
     await scanSubscription?.cancel();
 
     scanSubscription =
         FlutterBluePlus.scanResults.listen((results) {
       if (!mounted) return;
 
+      // กรองเฉพาะชื่อ ESP32_MOTOR
+      final filteredResults = results.where((result) {
+        final platformName =
+            result.device.platformName.trim();
+
+        final advertisedName =
+            result.advertisementData.advName.trim();
+
+        return platformName == "ESP32_MOTOR" ||
+            advertisedName == "ESP32_MOTOR";
+      }).toList();
+
       setState(() {
-        scanResults = results;
+        scanResults = filteredResults;
       });
+
+      if (filteredResults.isNotEmpty &&
+          !_scanSuccessAnnounced) {
+        _scanSuccessAnnounced = true;
+        _speak("ค้นหาสำเร็จ");
+      }
     });
 
     try {
       await FlutterBluePlus.startScan(
         timeout: const Duration(seconds: 5),
       );
+
+      // รอให้การสแกนสิ้นสุดก่อนอัปเดตสถานะ
+      await FlutterBluePlus.isScanning
+          .where((scanning) => scanning == false)
+          .first;
+
+      if (!mounted) return;
+
+      setState(() {
+        isScanning = false;
+
+        statusText = scanResults.isNotEmpty
+            ? "พบ ESP32_MOTOR"
+            : "ไม่พบ ESP32_MOTOR";
+      });
+
+      if (scanResults.isEmpty) {
+        await _speak("ไม่พบ ESP32_MOTOR");
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
-          statusText = "สแกนไม่สำเร็จ: $e";
+          isScanning = false;
+          statusText = "สแกนไม่สำเร็จ";
         });
       }
-    }
 
-    if (mounted) {
-      setState(() {
-        isScanning = false;
-      });
+      debugPrint("SCAN ERROR: $e");
     }
   }
 
-  Future<void> connectToESP32(BluetoothDevice device) async {
+  // ======================================================
+  // CONNECT ESP32
+  // ======================================================
+
+  Future<void> connectToESP32(
+      BluetoothDevice device) async {
+
+    // ป้องกันการเชื่อมต่ออุปกรณ์อื่น
+    final deviceName = device.platformName.trim();
+
+    if (deviceName != "ESP32_MOTOR") {
+      return;
+    }
+
+    final bluetoothState =
+        await FlutterBluePlus.adapterState.first;
+
+    if (bluetoothState != BluetoothAdapterState.on) {
+      if (mounted) {
+        setState(() {
+          statusText = "กรุณาเปิด Bluetooth ก่อน";
+        });
+      }
+
+      await _speak("กรุณาเปิดบลูทูธเพื่อเชื่อมแอป");
+      return;
+    }
+
     try {
-      setState(() {
-        statusText = "กำลังเชื่อมต่อ...";
-      });
+      if (mounted) {
+        setState(() {
+          statusText = "กำลังเชื่อมต่อ...";
+        });
+      }
 
       await FlutterBluePlus.stopScan();
 
@@ -244,7 +429,7 @@ class _MotorHomePageState extends State<MotorHomePage>
       await connectionSubscription?.cancel();
 
       connectionSubscription =
-          device.connectionState.listen((state) {
+          device.connectionState.listen((state) async {
         if (!mounted) return;
 
         if (state == BluetoothConnectionState.connected) {
@@ -254,23 +439,34 @@ class _MotorHomePageState extends State<MotorHomePage>
             _beltActive = false;
             statusText = "เชื่อมต่อ ESP32 แล้ว";
           });
+
           _startHeartbeat();
         }
 
         if (state == BluetoothConnectionState.disconnected) {
           _stopHeartbeat();
+
           setState(() {
             isConnected = false;
             motorCharacteristic = null;
+
             _propellerActive = false;
             _beltActive = false;
+
             propellerSpeed = 0;
             beltSpeed = 0;
+
             statusText = "Bluetooth ถูกตัดการเชื่อมต่อ";
           });
+
+          // สั่น 1 ครั้งเมื่อหลุดการเชื่อมต่อ
+          await _vibrateOnce();
+
+          await _speak("บลูทูธถูกตัดการเชื่อมต่อ");
         }
       });
 
+      // ค้นหา BLE Service และ Characteristic
       final services = await device.discoverServices();
 
       BluetoothCharacteristic? foundCharacteristic;
@@ -279,7 +475,8 @@ class _MotorHomePageState extends State<MotorHomePage>
         if (service.uuid == serviceUuid) {
           for (final characteristic
               in service.characteristics) {
-            if (characteristic.uuid == characteristicUuid) {
+            if (characteristic.uuid ==
+                characteristicUuid) {
               foundCharacteristic = characteristic;
               break;
             }
@@ -289,10 +486,13 @@ class _MotorHomePageState extends State<MotorHomePage>
 
       if (foundCharacteristic == null) {
         _stopHeartbeat();
-        setState(() {
-          statusText = "ไม่พบ Motor Characteristic";
-          isConnected = false;
-        });
+
+        if (mounted) {
+          setState(() {
+            statusText = "ไม่พบ Motor Characteristic";
+            isConnected = false;
+          });
+        }
 
         await device.disconnect();
         return;
@@ -301,16 +501,24 @@ class _MotorHomePageState extends State<MotorHomePage>
       motorCharacteristic = foundCharacteristic;
       _lastCommandSentAt = DateTime.now();
 
-      setState(() {
-        isConnected = true;
-        _propellerActive = false;
-        _beltActive = false;
-        statusText = "เชื่อมต่อ ESP32 สำเร็จ";
-      });
+      if (mounted) {
+        setState(() {
+          isConnected = true;
+          _propellerActive = false;
+          _beltActive = false;
+          statusText = "เชื่อมต่อ ESP32 สำเร็จ";
+        });
+      }
+
+      await _speak("เชื่อมต่อสำเร็จ");
+
+      // สั่น 1 ครั้งเมื่อเชื่อมต่อสำเร็จ
+      await _vibrateOnce();
 
       _startHeartbeat();
     } catch (e) {
       _stopHeartbeat();
+
       if (mounted) {
         setState(() {
           isConnected = false;
@@ -319,9 +527,15 @@ class _MotorHomePageState extends State<MotorHomePage>
         });
       }
 
+      await _speak("เชื่อมต่อไม่สำเร็จ");
+
       debugPrint("CONNECT ERROR: $e");
     }
   }
+
+  // ======================================================
+  // SEND COMMAND
+  // ======================================================
 
   Future<void> sendCommand(String command) async {
     if (!isConnected || motorCharacteristic == null) {
@@ -330,6 +544,7 @@ class _MotorHomePageState extends State<MotorHomePage>
           statusText = "ยังไม่ได้เชื่อมต่อ ESP32";
         });
       }
+
       return;
     }
 
@@ -358,6 +573,7 @@ class _MotorHomePageState extends State<MotorHomePage>
         } else if (upperCmd == "X") {
           _beltActive = false;
         }
+
         statusText = "ส่งคำสั่ง: $upperCmd";
       });
     } catch (e) {
@@ -371,13 +587,20 @@ class _MotorHomePageState extends State<MotorHomePage>
     }
   }
 
-  Future<void> sendSpeedCommand(String type, int speed) async {
+  // ======================================================
+  // SEND SPEED COMMAND
+  // ======================================================
+
+  Future<void> sendSpeedCommand(
+      String type, int speed) async {
+
     if (!isConnected || motorCharacteristic == null) {
       if (mounted) {
         setState(() {
           statusText = "ยังไม่ได้เชื่อมต่อ ESP32";
         });
       }
+
       return;
     }
 
@@ -399,15 +622,18 @@ class _MotorHomePageState extends State<MotorHomePage>
       setState(() {
         if (upperType == "P") {
           propellerSpeed = clampedSpeed;
+
           if (clampedSpeed == 0) {
             _propellerActive = false;
           }
         } else if (upperType == "T") {
           beltSpeed = clampedSpeed;
+
           if (clampedSpeed == 0) {
             _beltActive = false;
           }
         }
+
         statusText = "ปรับความเร็ว: $command";
       });
     } catch (e) {
@@ -421,12 +647,17 @@ class _MotorHomePageState extends State<MotorHomePage>
     }
   }
 
+  // ======================================================
+  // DISCONNECT
+  // ======================================================
+
   Future<void> disconnectESP32() async {
     _stopHeartbeat();
 
     try {
       await sendCommand("S");
       await sendCommand("X");
+
       await esp32?.disconnect();
     } catch (e) {
       debugPrint("DISCONNECT ERROR: $e");
@@ -437,14 +668,22 @@ class _MotorHomePageState extends State<MotorHomePage>
         isConnected = false;
         esp32 = null;
         motorCharacteristic = null;
+
         _propellerActive = false;
         _beltActive = false;
+
         propellerSpeed = 0;
         beltSpeed = 0;
+
         statusText = "ตัดการเชื่อมต่อแล้ว";
       });
     }
   }
+
+  // ======================================================
+  // RGB PANEL
+  // ======================================================
+
   Widget rgbPanel({
     required Widget child,
     double radius = 18,
@@ -494,6 +733,10 @@ class _MotorHomePageState extends State<MotorHomePage>
     );
   }
 
+  // ======================================================
+  // SECTION TITLE
+  // ======================================================
+
   Widget sectionTitle(String title, IconData icon) {
     return Row(
       children: [
@@ -517,6 +760,10 @@ class _MotorHomePageState extends State<MotorHomePage>
       ],
     );
   }
+
+  // ======================================================
+  // MOTOR BUTTON
+  // ======================================================
 
   Widget motorButton({
     required IconData icon,
@@ -563,6 +810,10 @@ class _MotorHomePageState extends State<MotorHomePage>
     );
   }
 
+  // ======================================================
+  // STOP BUTTON
+  // ======================================================
+
   Widget stopButton() {
     return SizedBox(
       width: 90,
@@ -599,6 +850,10 @@ class _MotorHomePageState extends State<MotorHomePage>
       ),
     );
   }
+
+  // ======================================================
+  // SPEED SLIDER
+  // ======================================================
 
   Widget speedSlider({
     required String title,
@@ -735,6 +990,10 @@ class _MotorHomePageState extends State<MotorHomePage>
     );
   }
 
+  // ======================================================
+  // BUILD
+  // ======================================================
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -806,7 +1065,10 @@ class _MotorHomePageState extends State<MotorHomePage>
                           fontWeight: FontWeight.bold,
                         ),
                       ),
+
                       const SizedBox(height: 15),
+
+                      // CONNECTION STATUS
                       rgbPanel(
                         child: Padding(
                           padding: const EdgeInsets.all(15),
@@ -837,7 +1099,35 @@ class _MotorHomePageState extends State<MotorHomePage>
                           ),
                         ),
                       ),
+
+                      const SizedBox(height: 10),
+
+                      // SPEECH SWITCH
+                      rgbPanel(
+                        child: SwitchListTile(
+                          value: speechEnabled,
+                          onChanged: _toggleSpeech,
+                          activeColor: Colors.cyanAccent,
+                          secondary: Icon(
+                            speechEnabled
+                                ? Icons.volume_up
+                                : Icons.volume_off,
+                            color: Colors.cyanAccent,
+                          ),
+                          title: const Text(
+                            'เสียงพูดแจ้งเตือน',
+                          ),
+                          subtitle: Text(
+                            speechEnabled
+                                ? 'เปิดใช้งานเสียงภาษาไทย'
+                                : 'ปิดเสียงพูด',
+                          ),
+                        ),
+                      ),
+
                       const SizedBox(height: 15),
+
+                      // SCAN AND DISCONNECT BUTTONS
                       Row(
                         children: [
                           Expanded(
@@ -845,9 +1135,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                               onPressed: isScanning
                                   ? null
                                   : scanForESP32,
-                              icon: const Icon(
-                                Icons.search,
-                              ),
+                              icon: const Icon(Icons.search),
                               label: Text(
                                 isScanning
                                     ? "กำลังค้นหา..."
@@ -883,7 +1171,10 @@ class _MotorHomePageState extends State<MotorHomePage>
                           ),
                         ],
                       ),
+
                       const SizedBox(height: 10),
+
+                      // SHOW ONLY ESP32_MOTOR
                       if (scanResults.isNotEmpty)
                         Container(
                           constraints: const BoxConstraints(
@@ -893,12 +1184,19 @@ class _MotorHomePageState extends State<MotorHomePage>
                             shrinkWrap: true,
                             itemCount: scanResults.length,
                             itemBuilder: (context, index) {
-                              final result = scanResults[index];
-                              final device = result.device;
-                              final name = device.platformName;
+                              final result =
+                                  scanResults[index];
 
-                              if (name.isEmpty) {
-                                return const SizedBox();
+                              final device = result.device;
+
+                              final name =
+                                  device.platformName.isNotEmpty
+                                      ? device.platformName
+                                      : result.advertisementData.advName;
+
+                              // ป้องกันแสดงอุปกรณ์อื่น
+                              if (name.trim() != "ESP32_MOTOR") {
+                                return const SizedBox.shrink();
                               }
 
                               return ListTile(
@@ -906,7 +1204,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                                   Icons.bluetooth,
                                   color: Colors.cyanAccent,
                                 ),
-                                title: Text(name),
+                                title: const Text(
+                                  "ESP32_MOTOR",
+                                ),
                                 subtitle: Text(
                                   device.remoteId.str,
                                 ),
@@ -922,7 +1222,13 @@ class _MotorHomePageState extends State<MotorHomePage>
                             },
                           ),
                         ),
+
                       const SizedBox(height: 20),
+
+                      // ==================================================
+                      // PROPELLER CONTROL
+                      // ==================================================
+
                       rgbPanel(
                         child: Padding(
                           padding: const EdgeInsets.all(14),
@@ -932,7 +1238,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                                 "มอเตอร์ใบพัด",
                                 Icons.air,
                               ),
+
                               const SizedBox(height: 5),
+
                               const Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
@@ -944,41 +1252,51 @@ class _MotorHomePageState extends State<MotorHomePage>
                                   ),
                                 ),
                               ),
+
                               const SizedBox(height: 18),
+
                               motorButton(
                                 icon: Icons.keyboard_arrow_up,
                                 text: "เดินหน้า",
                                 command: "F",
                               ),
+
                               const SizedBox(height: 15),
+
                               Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.center,
                                 children: [
                                   motorButton(
-                                    icon:
-                                        Icons.keyboard_arrow_left,
+                                    icon: Icons.keyboard_arrow_left,
                                     text: "ซ้าย",
                                     command: "L",
                                   ),
+
                                   const SizedBox(width: 12),
+
                                   stopButton(),
+
                                   const SizedBox(width: 12),
+
                                   motorButton(
-                                    icon:
-                                        Icons.keyboard_arrow_right,
+                                    icon: Icons.keyboard_arrow_right,
                                     text: "ขวา",
                                     command: "R",
                                   ),
                                 ],
                               ),
+
                               const SizedBox(height: 15),
+
                               motorButton(
                                 icon: Icons.keyboard_arrow_down,
                                 text: "ถอยหลัง",
                                 command: "B",
                               ),
+
                               const SizedBox(height: 20),
+
                               speedSlider(
                                 title: "PROPELLER SPEED",
                                 subtitle:
@@ -1002,7 +1320,13 @@ class _MotorHomePageState extends State<MotorHomePage>
                           ),
                         ),
                       ),
+
                       const SizedBox(height: 20),
+
+                      // ==================================================
+                      // CONVEYOR CONTROL
+                      // ==================================================
+
                       rgbPanel(
                         child: Padding(
                           padding: const EdgeInsets.all(14),
@@ -1012,7 +1336,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                                 "มอเตอร์สายพาน",
                                 Icons.conveyor_belt,
                               ),
+
                               const SizedBox(height: 5),
+
                               const Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
@@ -1024,7 +1350,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                                   ),
                                 ),
                               ),
+
                               const SizedBox(height: 18),
+
                               Row(
                                 children: [
                                   Expanded(
@@ -1054,7 +1382,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                                       ),
                                     ),
                                   ),
+
                                   const SizedBox(width: 12),
+
                                   Expanded(
                                     child: ElevatedButton.icon(
                                       onPressed: () {
@@ -1084,7 +1414,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                                   ),
                                 ],
                               ),
+
                               const SizedBox(height: 20),
+
                               speedSlider(
                                 title: "CONVEYOR SPEED",
                                 subtitle:
@@ -1093,8 +1425,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                                 color: Colors.greenAccent,
                                 onChanged: (value) {
                                   setState(() {
-                                    beltSpeed =
-                                        value.round();
+                                    beltSpeed = value.round();
                                   });
                                 },
                                 onChangeEnd: (value) {
@@ -1108,7 +1439,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                           ),
                         ),
                       ),
+
                       const SizedBox(height: 20),
+
                       const Text(
                         "WOLFFIA HARVESTER SYSTEM",
                         style: TextStyle(
@@ -1117,7 +1450,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                           letterSpacing: 2,
                         ),
                       ),
+
                       const SizedBox(height: 8),
+
                       const Text(
                         "RGB GAMING CONTROL INTERFACE",
                         style: TextStyle(
@@ -1126,6 +1461,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                           letterSpacing: 1.5,
                         ),
                       ),
+
                       const SizedBox(height: 12),
                     ],
                   ),
@@ -1138,13 +1474,24 @@ class _MotorHomePageState extends State<MotorHomePage>
     );
   }
 
+  // ======================================================
+  // DISPOSE
+  // ======================================================
+
   @override
   void dispose() {
     _stopHeartbeat();
+
     _failsafeSyncTimer?.cancel();
+
     _rgbController.dispose();
+
     scanSubscription?.cancel();
     connectionSubscription?.cancel();
+    _adapterSubscription?.cancel();
+
+    _flutterTts.stop();
+
     super.dispose();
   }
 }
