@@ -1,3 +1,4 @@
+
 name: Build Android APK
 
 on:
@@ -11,7 +12,6 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-
       # 1. Checkout Repository
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,7 +31,7 @@ jobs:
           channel: stable
           cache: true
 
-      # 4. ตรวจสอบ Java และ Flutter
+      # 4. Check Java and Flutter
       - name: Check Java and Flutter
         run: |
           java -version
@@ -61,21 +61,25 @@ jobs:
       - name: Flutter Pub Get
         run: flutter pub get
 
-      # 10. Flutter Analyze
+      # 10. Verify TTS Dependency
+      - name: Verify Flutter TTS
+        run: flutter pub deps | grep flutter_tts
+
+      # 11. Flutter Analyze
       - name: Flutter Analyze
         run: flutter analyze
 
-      # 11. Build APK
+      # 12. Build APK
       - name: Build APK
         run: flutter build apk --release
 
-      # 12. Rename APK
+      # 13. Rename APK
       - name: Rename APK
         run: |
           mkdir -p output
           cp build/app/outputs/flutter-apk/app-release.apk output/ESP32_Motor_Control.apk
 
-      # 13. Upload APK
+      # 14. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
