@@ -54,6 +54,7 @@ class MotorHomePage extends StatefulWidget {
 
 class _MotorHomePageState extends State<MotorHomePage>
     with SingleTickerProviderStateMixin {
+
   BluetoothDevice? esp32;
   BluetoothCharacteristic? motorCharacteristic;
 
@@ -77,6 +78,7 @@ class _MotorHomePageState extends State<MotorHomePage>
 
   Timer? _heartbeatTimer;
   Timer? _failsafeSyncTimer;
+  Timer? _rssiTimer;
 
   DateTime? _lastCommandSentAt;
 
@@ -85,6 +87,14 @@ class _MotorHomePageState extends State<MotorHomePage>
 
   bool _propellerActive = false;
   bool _beltActive = false;
+
+  // RSSI
+  int? _rssi;
+  bool _weakSignalAnnounced = false;
+  bool _isReadingRssi = false;
+
+  static const int weakSignalThreshold = -85;
+  static const int recoverSignalThreshold = -78;
 
   late AnimationController _rgbController;
 
@@ -138,6 +148,132 @@ class _MotorHomePageState extends State<MotorHomePage>
     } catch (e) {
       debugPrint('VIBRATION ERROR: $e');
     }
+  }
+
+  // ======================================================
+  // BLUETOOTH RSSI MONITOR
+  // ======================================================
+
+  void _startRssiMonitor() {
+    _stopRssiMonitor();
+
+    if (!mounted) return;
+
+    setState(() {
+      _rssi = null;
+      _weakSignalAnnounced = false;
+    });
+
+    _readRssi();
+
+    _rssiTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) {
+        _readRssi();
+      },
+    );
+  }
+
+  void _stopRssiMonitor() {
+    _rssiTimer?.cancel();
+    _rssiTimer = null;
+
+    _isReadingRssi = false;
+
+    if (mounted) {
+      setState(() {
+        _rssi = null;
+        _weakSignalAnnounced = false;
+      });
+    }
+  }
+
+  Future<void> _readRssi() async {
+    if (!isConnected || esp32 == null) return;
+
+    // ป้องกันการอ่าน RSSI ซ้อนกัน
+    if (_isReadingRssi) return;
+
+    _isReadingRssi = true;
+
+    try {
+      final value = await esp32!.readRssi();
+
+      if (!mounted || !isConnected) return;
+
+      setState(() {
+        _rssi = value;
+      });
+
+      // แจ้งเตือนเมื่อสัญญาณอ่อน
+      if (value <= weakSignalThreshold &&
+          !_weakSignalAnnounced) {
+        _weakSignalAnnounced = true;
+
+        await _vibrateOnce();
+        await _speak(
+          'คำเตือน สัญญาณบลูทูธอ่อน กรุณาเข้าใกล้เครื่อง',
+        );
+      }
+
+      // แจ้งเตือนเมื่อสัญญาณกลับมาดี
+      if (value >= recoverSignalThreshold &&
+          _weakSignalAnnounced) {
+        _weakSignalAnnounced = false;
+
+        await _speak(
+          'สัญญาณบลูทูธกลับมาดีแล้ว',
+        );
+      }
+    } catch (e) {
+      debugPrint('RSSI ERROR: $e');
+    } finally {
+      _isReadingRssi = false;
+    }
+  }
+
+  String get _signalQuality {
+    if (!isConnected || _rssi == null) {
+      return 'ไม่มีสัญญาณ';
+    }
+
+    if (_rssi! >= -60) return 'ดีมาก';
+    if (_rssi! >= -70) return 'ดี';
+    if (_rssi! >= -85) return 'ปานกลาง';
+
+    return 'อ่อน';
+  }
+
+  Color get _signalColor {
+    if (!isConnected || _rssi == null) {
+      return Colors.grey;
+    }
+
+    if (_rssi! >= -60) return Colors.greenAccent;
+    if (_rssi! >= -70) return Colors.lightGreenAccent;
+    if (_rssi! >= -85) return Colors.orangeAccent;
+
+    return Colors.redAccent;
+  }
+
+  IconData get _signalIcon {
+    if (!isConnected || _rssi == null) {
+      return Icons.signal_cellular_off;
+    }
+
+    if (_rssi! >= -60) {
+      return Icons.signal_cellular_alt;
+    }
+
+    if (_rssi! >= -70) {
+      return Icons.signal_cellular_alt_2_bar;
+    }
+
+    if (_rssi! >= -85) {
+      return Icons.network_cellular_2_bar;
+    }
+
+    return Icons.signal_cellular_0_bar;
   }
 
   // ======================================================
@@ -375,7 +511,6 @@ class _MotorHomePageState extends State<MotorHomePage>
     });
 
     if (!matched) return;
-
     if (isConnected) return;
 
     final bluetoothState =
@@ -426,6 +561,7 @@ class _MotorHomePageState extends State<MotorHomePage>
           final wasConnected = isConnected;
 
           _stopHeartbeat();
+          _stopRssiMonitor();
 
           setState(() {
             isConnected = false;
@@ -442,7 +578,9 @@ class _MotorHomePageState extends State<MotorHomePage>
 
           if (wasConnected) {
             await _vibrateOnce();
-            await _speak("บลูทูธถูกตัดการเชื่อมต่อ");
+            await _speak(
+              "บลูทูธถูกตัดการเชื่อมต่อ",
+            );
           }
         }
       });
@@ -466,6 +604,7 @@ class _MotorHomePageState extends State<MotorHomePage>
 
       if (foundCharacteristic == null) {
         _stopHeartbeat();
+        _stopRssiMonitor();
 
         if (mounted) {
           setState(() {
@@ -479,6 +618,7 @@ class _MotorHomePageState extends State<MotorHomePage>
       }
 
       motorCharacteristic = foundCharacteristic;
+
       _lastCommandSentAt = DateTime.now();
 
       if (mounted) {
@@ -494,8 +634,11 @@ class _MotorHomePageState extends State<MotorHomePage>
       await _vibrateOnce();
 
       _startHeartbeat();
+      _startRssiMonitor();
+
     } catch (e) {
       _stopHeartbeat();
+      _stopRssiMonitor();
 
       if (mounted) {
         setState(() {
@@ -630,6 +773,7 @@ class _MotorHomePageState extends State<MotorHomePage>
 
   Future<void> disconnectESP32() async {
     _stopHeartbeat();
+    _stopRssiMonitor();
 
     try {
       await sendCommand("S");
@@ -975,6 +1119,7 @@ class _MotorHomePageState extends State<MotorHomePage>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF080812),
+
       appBar: AppBar(
         backgroundColor: const Color(0xFF080812),
         centerTitle: true,
@@ -986,7 +1131,50 @@ class _MotorHomePageState extends State<MotorHomePage>
             letterSpacing: 2,
           ),
         ),
+
+        // RSSI แสดงตลอดเวลามุมขวาบน
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _signalIcon,
+                        color: _signalColor,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _rssi == null || !isConnected
+                            ? '-- dBm'
+                            : '$_rssi dBm',
+                        style: TextStyle(
+                          color: _signalColor,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    _signalQuality,
+                    style: TextStyle(
+                      color: _signalColor,
+                      fontSize: 9,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
+
       body: SafeArea(
         child: AnimatedBuilder(
           animation: _rgbController,
@@ -1037,6 +1225,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                           fontWeight: FontWeight.bold,
                         ),
                       ),
+
                       const SizedBox(height: 15),
 
                       // CONNECTION STATUS
@@ -1070,6 +1259,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                           ),
                         ),
                       ),
+
                       const SizedBox(height: 10),
 
                       // SPEECH SWITCH
@@ -1094,6 +1284,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                           ),
                         ),
                       ),
+
                       const SizedBox(height: 15),
 
                       // SCAN AND DISCONNECT BUTTONS
@@ -1140,6 +1331,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                           ),
                         ],
                       ),
+
                       const SizedBox(height: 10),
 
                       // SHOW ONLY ESP32_MOTOR
@@ -1183,6 +1375,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                             },
                           ),
                         ),
+
                       const SizedBox(height: 20),
 
                       // PROPELLER CONTROL
@@ -1191,8 +1384,13 @@ class _MotorHomePageState extends State<MotorHomePage>
                           padding: const EdgeInsets.all(14),
                           child: Column(
                             children: [
-                              sectionTitle("มอเตอร์ใบพัด", Icons.air),
+                              sectionTitle(
+                                "มอเตอร์ใบพัด",
+                                Icons.air,
+                              ),
+
                               const SizedBox(height: 5),
+
                               const Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
@@ -1204,15 +1402,20 @@ class _MotorHomePageState extends State<MotorHomePage>
                                   ),
                                 ),
                               ),
+
                               const SizedBox(height: 18),
+
                               motorButton(
                                 icon: Icons.keyboard_arrow_up,
                                 text: "เดินหน้า",
                                 command: "F",
                               ),
+
                               const SizedBox(height: 15),
+
                               Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.center,
                                 children: [
                                   motorButton(
                                     icon: Icons.keyboard_arrow_left,
@@ -1229,13 +1432,17 @@ class _MotorHomePageState extends State<MotorHomePage>
                                   ),
                                 ],
                               ),
+
                               const SizedBox(height: 15),
+
                               motorButton(
                                 icon: Icons.keyboard_arrow_down,
                                 text: "ถอยหลัง",
                                 command: "B",
                               ),
+
                               const SizedBox(height: 20),
+
                               speedSlider(
                                 title: "PROPELLER SPEED",
                                 subtitle:
@@ -1248,13 +1455,17 @@ class _MotorHomePageState extends State<MotorHomePage>
                                   });
                                 },
                                 onChangeEnd: (value) {
-                                  sendSpeedCommand("P", value.round());
+                                  sendSpeedCommand(
+                                    "P",
+                                    value.round(),
+                                  );
                                 },
                               ),
                             ],
                           ),
                         ),
                       ),
+
                       const SizedBox(height: 20),
 
                       // CONVEYOR CONTROL
@@ -1267,7 +1478,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                                 "มอเตอร์สายพาน",
                                 Icons.conveyor_belt,
                               ),
+
                               const SizedBox(height: 5),
+
                               const Align(
                                 alignment: Alignment.centerLeft,
                                 child: Text(
@@ -1279,7 +1492,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                                   ),
                                 ),
                               ),
+
                               const SizedBox(height: 18),
+
                               Row(
                                 children: [
                                   Expanded(
@@ -1287,8 +1502,12 @@ class _MotorHomePageState extends State<MotorHomePage>
                                       onPressed: () {
                                         sendCommand("V");
                                       },
-                                      icon: const Icon(Icons.play_arrow),
-                                      label: const Text("เปิดสายพาน"),
+                                      icon: const Icon(
+                                        Icons.play_arrow,
+                                      ),
+                                      label: const Text(
+                                        "เปิดสายพาน",
+                                      ),
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor:
                                             const Color(0xFF123D2B),
@@ -1304,18 +1523,23 @@ class _MotorHomePageState extends State<MotorHomePage>
                                       ),
                                     ),
                                   ),
+
                                   const SizedBox(width: 12),
+
                                   Expanded(
                                     child: ElevatedButton.icon(
                                       onPressed: () {
                                         sendCommand("X");
                                       },
                                       icon: const Icon(Icons.stop),
-                                      label: const Text("ปิดสายพาน"),
+                                      label: const Text(
+                                        "ปิดสายพาน",
+                                      ),
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor:
                                             const Color(0xFF3A1421),
-                                        foregroundColor: Colors.redAccent,
+                                        foregroundColor:
+                                            Colors.redAccent,
                                         padding:
                                             const EdgeInsets.symmetric(
                                           vertical: 15,
@@ -1328,7 +1552,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                                   ),
                                 ],
                               ),
+
                               const SizedBox(height: 20),
+
                               speedSlider(
                                 title: "CONVEYOR SPEED",
                                 subtitle:
@@ -1341,14 +1567,19 @@ class _MotorHomePageState extends State<MotorHomePage>
                                   });
                                 },
                                 onChangeEnd: (value) {
-                                  sendSpeedCommand("T", value.round());
+                                  sendSpeedCommand(
+                                    "T",
+                                    value.round(),
+                                  );
                                 },
                               ),
                             ],
                           ),
                         ),
                       ),
+
                       const SizedBox(height: 20),
+
                       const Text(
                         "WOLFFIA HARVESTER SYSTEM",
                         style: TextStyle(
@@ -1357,7 +1588,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                           letterSpacing: 2,
                         ),
                       ),
+
                       const SizedBox(height: 8),
+
                       const Text(
                         "RGB GAMING CONTROL INTERFACE",
                         style: TextStyle(
@@ -1366,6 +1599,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                           letterSpacing: 1.5,
                         ),
                       ),
+
                       const SizedBox(height: 12),
                     ],
                   ),
@@ -1385,7 +1619,10 @@ class _MotorHomePageState extends State<MotorHomePage>
   @override
   void dispose() {
     _stopHeartbeat();
+
     _failsafeSyncTimer?.cancel();
+    _rssiTimer?.cancel();
+
     _rgbController.dispose();
 
     scanSubscription?.cancel();
