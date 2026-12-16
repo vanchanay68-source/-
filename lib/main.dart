@@ -1,5 +1,6 @@
+from pathlib import Path
 
-import 'dart:async';
+code = r'''import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,7 +9,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 // ======================================================
-// ESP32 BLE UUID
+// ESP32 BLE UUID (คงค่าเดิม)
 // ======================================================
 
 final Guid serviceUuid = Guid(
@@ -40,7 +41,218 @@ class MotorApp extends StatelessWidget {
           brightness: Brightness.dark,
         ),
       ),
-      home: const MotorHomePage(),
+      home: const SplashScreen(),
+    );
+  }
+}
+
+// ======================================================
+// SPLASH SCREEN - หน้าเปิดแอป
+// ต้องวางโลโก้ไว้ที่ assets/images/faculty_logo.png
+// ======================================================
+
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _splashController;
+  late final Animation<double> _fadeAnimation;
+  late final Animation<double> _scaleAnimation;
+  Timer? _navigationTimer;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _splashController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    );
+
+    _fadeAnimation = CurvedAnimation(
+      parent: _splashController,
+      curve: Curves.easeIn,
+    );
+
+    _scaleAnimation = Tween<double>(
+      begin: 0.82,
+      end: 1.0,
+    ).animate(
+      CurvedAnimation(
+        parent: _splashController,
+        curve: Curves.easeOutBack,
+      ),
+    );
+
+    _splashController.forward();
+
+    _navigationTimer = Timer(
+      const Duration(seconds: 3),
+      () {
+        if (!mounted) return;
+
+        Navigator.of(context).pushReplacement(
+          PageRouteBuilder(
+            pageBuilder: (_, __, ___) => const MotorHomePage(),
+            transitionDuration: const Duration(milliseconds: 650),
+            transitionsBuilder: (_, animation, __, child) {
+              return FadeTransition(
+                opacity: animation,
+                child: child,
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _navigationTimer?.cancel();
+    _splashController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF080812),
+      body: SafeArea(
+        child: Center(
+          child: AnimatedBuilder(
+            animation: _splashController,
+            builder: (context, child) {
+              return FadeTransition(
+                opacity: _fadeAnimation,
+                child: Transform.scale(
+                  scale: _scaleAnimation.value,
+                  child: child,
+                ),
+              );
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 205,
+                    height: 205,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(30),
+                      gradient: const SweepGradient(
+                        colors: [
+                          Colors.red,
+                          Colors.orange,
+                          Colors.yellow,
+                          Colors.green,
+                          Colors.cyan,
+                          Colors.blue,
+                          Colors.purple,
+                          Colors.pink,
+                          Colors.red,
+                        ],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.cyanAccent.withValues(alpha: 0.22),
+                          blurRadius: 28,
+                          spreadRadius: 3,
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(26),
+                      child: Container(
+                        color: const Color(0xFF426B4A),
+                        padding: const EdgeInsets.all(8),
+                        child: Image.asset(
+                          'assets/images/faculty_logo.png',
+                          fit: BoxFit.contain,
+                          errorBuilder: (context, error, stackTrace) {
+                            return const Center(
+                              child: Icon(
+                                Icons.school,
+                                color: Colors.white,
+                                size: 90,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  const Text(
+                    'คณะเทคโนโลยี',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 25,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'มหาวิทยาลัยราชภัฏพิบูลสงคราม',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 34),
+                  const Text(
+                    'WOLFFIA HARVESTER',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.cyanAccent,
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 2.2,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'ระบบควบคุมเครื่องเก็บไข่ผำ',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white60,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 42),
+                  const SizedBox(
+                    width: 25,
+                    height: 25,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Colors.cyanAccent,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'กำลังเข้าสู่ระบบ...',
+                    style: TextStyle(
+                      color: Colors.white54,
+                      fontSize: 12,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -65,10 +277,8 @@ class _MotorHomePageState extends State<MotorHomePage>
   List<ScanResult> scanResults = [];
 
   StreamSubscription<List<ScanResult>>? scanSubscription;
-  StreamSubscription<BluetoothConnectionState>?
-      connectionSubscription;
-  StreamSubscription<BluetoothAdapterState>?
-      _adapterSubscription;
+  StreamSubscription<BluetoothConnectionState>? connectionSubscription;
+  StreamSubscription<BluetoothAdapterState>? _adapterSubscription;
 
   final FlutterTts _flutterTts = FlutterTts();
 
@@ -87,7 +297,6 @@ class _MotorHomePageState extends State<MotorHomePage>
   bool _propellerActive = false;
   bool _beltActive = false;
 
-  // RSSI
   int? _rssi;
   bool _weakSignalAnnounced = false;
   bool _isReadingRssi = false;
@@ -176,7 +385,6 @@ class _MotorHomePageState extends State<MotorHomePage>
   void _stopRssiMonitor() {
     _rssiTimer?.cancel();
     _rssiTimer = null;
-
     _isReadingRssi = false;
 
     if (mounted) {
@@ -202,23 +410,17 @@ class _MotorHomePageState extends State<MotorHomePage>
         _rssi = value;
       });
 
-      if (value <= weakSignalThreshold &&
-          !_weakSignalAnnounced) {
+      if (value <= weakSignalThreshold && !_weakSignalAnnounced) {
         _weakSignalAnnounced = true;
-
         await _vibrateOnce();
         await _speak(
           'คำเตือน สัญญาณบลูทูธอ่อน กรุณาเข้าใกล้เครื่อง',
         );
       }
 
-      if (value >= recoverSignalThreshold &&
-          _weakSignalAnnounced) {
+      if (value >= recoverSignalThreshold && _weakSignalAnnounced) {
         _weakSignalAnnounced = false;
-
-        await _speak(
-          'สัญญาณบลูทูธกลับมาดีแล้ว',
-        );
+        await _speak('สัญญาณบลูทูธกลับมาดีแล้ว');
       }
     } catch (e) {
       debugPrint('RSSI ERROR: $e');
@@ -228,47 +430,29 @@ class _MotorHomePageState extends State<MotorHomePage>
   }
 
   String get _signalQuality {
-    if (!isConnected || _rssi == null) {
-      return 'ไม่มีสัญญาณ';
-    }
-
+    if (!isConnected || _rssi == null) return 'ไม่มีสัญญาณ';
     if (_rssi! >= -60) return 'ดีมาก';
     if (_rssi! >= -70) return 'ดี';
     if (_rssi! >= -85) return 'ปานกลาง';
-
     return 'อ่อน';
   }
 
   Color get _signalColor {
-    if (!isConnected || _rssi == null) {
-      return Colors.grey;
-    }
-
+    if (!isConnected || _rssi == null) return Colors.grey;
     if (_rssi! >= -60) return Colors.greenAccent;
     if (_rssi! >= -70) return Colors.lightGreenAccent;
     if (_rssi! >= -85) return Colors.orangeAccent;
-
     return Colors.redAccent;
   }
 
-  // แก้ไขไอคอน RSSI ให้ใช้ชื่อที่มีอยู่ใน Flutter
+  // ใช้ไอคอน Material ที่รองรับทั่วไป ป้องกัน undefined_getter
   IconData get _signalIcon {
     if (!isConnected || _rssi == null) {
       return Icons.signal_cellular_off;
     }
-
-    if (_rssi! >= -60) {
-      return Icons.signal_cellular_alt;
-    }
-
-    if (_rssi! >= -70) {
-      return Icons.signal_cellular_alt_2_bar;
-    }
-
-    if (_rssi! >= -85) {
-      return Icons.signal_cellular_alt_1_bar;
-    }
-
+    if (_rssi! >= -60) return Icons.signal_cellular_alt;
+    if (_rssi! >= -70) return Icons.network_cell;
+    if (_rssi! >= -85) return Icons.signal_cellular_connected_no_internet_4_bar;
     return Icons.signal_cellular_0_bar;
   }
 
@@ -289,8 +473,7 @@ class _MotorHomePageState extends State<MotorHomePage>
     _startFailsafeSyncWatcher();
     checkBluetooth();
 
-    _adapterSubscription =
-        FlutterBluePlus.adapterState.listen((state) {
+    _adapterSubscription = FlutterBluePlus.adapterState.listen((state) {
       if (!mounted) return;
 
       final isOn = state == BluetoothAdapterState.on;
@@ -299,7 +482,6 @@ class _MotorHomePageState extends State<MotorHomePage>
         if (!isOn && !isConnected) {
           statusText = 'กรุณาเปิด Bluetooth';
         }
-
         if (isOn && !isConnected) {
           statusText = 'Bluetooth พร้อมใช้งาน';
         }
@@ -318,7 +500,6 @@ class _MotorHomePageState extends State<MotorHomePage>
       const Duration(milliseconds: 250),
       (_) {
         if (!mounted || !isConnected) return;
-
         if (!_propellerActive && !_beltActive) return;
         if (_lastCommandSentAt == null) return;
 
@@ -332,8 +513,7 @@ class _MotorHomePageState extends State<MotorHomePage>
             _beltActive = false;
             propellerSpeed = 0;
             beltSpeed = 0;
-            statusText =
-                "Failsafe Timeout: รีเซ็ตความเร็วเป็น 0";
+            statusText = "Failsafe Timeout: รีเซ็ตความเร็วเป็น 0";
           });
         }
       },
@@ -350,16 +530,13 @@ class _MotorHomePageState extends State<MotorHomePage>
     _heartbeatTimer = Timer.periodic(
       const Duration(milliseconds: 900),
       (_) async {
-        if (!isConnected || motorCharacteristic == null) {
-          return;
-        }
+        if (!isConnected || motorCharacteristic == null) return;
 
         try {
           await motorCharacteristic!.write(
             "K".codeUnits,
             withoutResponse: true,
           );
-
           _lastCommandSentAt = DateTime.now();
         } catch (e) {
           debugPrint('HEARTBEAT ERROR: $e');
@@ -379,9 +556,7 @@ class _MotorHomePageState extends State<MotorHomePage>
 
   Future<void> checkBluetooth() async {
     try {
-      final state =
-          await FlutterBluePlus.adapterState.first;
-
+      final state = await FlutterBluePlus.adapterState.first;
       if (!mounted) return;
 
       setState(() {
@@ -391,7 +566,6 @@ class _MotorHomePageState extends State<MotorHomePage>
       });
     } catch (e) {
       if (!mounted) return;
-
       setState(() {
         statusText = "ตรวจสอบ Bluetooth ไม่สำเร็จ";
       });
@@ -405,8 +579,7 @@ class _MotorHomePageState extends State<MotorHomePage>
   Future<void> scanForESP32() async {
     if (isScanning) return;
 
-    final bluetoothState =
-        await FlutterBluePlus.adapterState.first;
+    final bluetoothState = await FlutterBluePlus.adapterState.first;
 
     if (bluetoothState != BluetoothAdapterState.on) {
       if (mounted) {
@@ -414,7 +587,6 @@ class _MotorHomePageState extends State<MotorHomePage>
           statusText = "กรุณาเปิด Bluetooth ก่อน";
         });
       }
-
       await _speak("กรุณาเปิดบลูทูธเพื่อเชื่อมแอป");
       return;
     }
@@ -428,21 +600,15 @@ class _MotorHomePageState extends State<MotorHomePage>
     });
 
     _scanSuccessAnnounced = false;
-
     await _speak("กำลังค้นหา");
-
     await scanSubscription?.cancel();
 
-    scanSubscription =
-        FlutterBluePlus.scanResults.listen((results) {
+    scanSubscription = FlutterBluePlus.scanResults.listen((results) {
       if (!mounted) return;
 
       final filteredResults = results.where((result) {
-        final platformName =
-            result.device.platformName.trim();
-
-        final advertisedName =
-            result.advertisementData.advName.trim();
+        final platformName = result.device.platformName.trim();
+        final advertisedName = result.advertisementData.advName.trim();
 
         return platformName == "ESP32_MOTOR" ||
             advertisedName == "ESP32_MOTOR";
@@ -452,8 +618,7 @@ class _MotorHomePageState extends State<MotorHomePage>
         scanResults = filteredResults;
       });
 
-      if (filteredResults.isNotEmpty &&
-          !_scanSuccessAnnounced) {
+      if (filteredResults.isNotEmpty && !_scanSuccessAnnounced) {
         _scanSuccessAnnounced = true;
         _speak("ค้นหาสำเร็จ");
       }
@@ -487,7 +652,6 @@ class _MotorHomePageState extends State<MotorHomePage>
           statusText = "สแกนไม่สำเร็จ";
         });
       }
-
       debugPrint("SCAN ERROR: $e");
     }
   }
@@ -496,21 +660,16 @@ class _MotorHomePageState extends State<MotorHomePage>
   // CONNECT ESP32
   // ======================================================
 
-  Future<void> connectToESP32(
-      BluetoothDevice device) async {
+  Future<void> connectToESP32(BluetoothDevice device) async {
     final matched = scanResults.any((result) {
       return result.device.remoteId == device.remoteId &&
-          (result.device.platformName.trim() ==
-                  "ESP32_MOTOR" ||
-              result.advertisementData.advName.trim() ==
-                  "ESP32_MOTOR");
+          (result.device.platformName.trim() == "ESP32_MOTOR" ||
+              result.advertisementData.advName.trim() == "ESP32_MOTOR");
     });
 
-    if (!matched) return;
-    if (isConnected) return;
+    if (!matched || isConnected) return;
 
-    final bluetoothState =
-        await FlutterBluePlus.adapterState.first;
+    final bluetoothState = await FlutterBluePlus.adapterState.first;
 
     if (bluetoothState != BluetoothAdapterState.on) {
       if (mounted) {
@@ -518,7 +677,6 @@ class _MotorHomePageState extends State<MotorHomePage>
           statusText = "กรุณาเปิด Bluetooth ก่อน";
         });
       }
-
       await _speak("กรุณาเปิดบลูทูธเพื่อเชื่อมแอป");
       return;
     }
@@ -531,17 +689,12 @@ class _MotorHomePageState extends State<MotorHomePage>
       }
 
       await FlutterBluePlus.stopScan();
-
-      await device.connect(
-        timeout: const Duration(seconds: 15),
-      );
-
+      await device.connect(timeout: const Duration(seconds: 15));
       esp32 = device;
 
       await connectionSubscription?.cancel();
 
-      connectionSubscription =
-          device.connectionState.listen((state) async {
+      connectionSubscription = device.connectionState.listen((state) async {
         if (!mounted) return;
 
         if (state == BluetoothConnectionState.connected) {
@@ -562,35 +715,27 @@ class _MotorHomePageState extends State<MotorHomePage>
           setState(() {
             isConnected = false;
             motorCharacteristic = null;
-
             _propellerActive = false;
             _beltActive = false;
-
             propellerSpeed = 0;
             beltSpeed = 0;
-
             statusText = "Bluetooth ถูกตัดการเชื่อมต่อ";
           });
 
           if (wasConnected) {
             await _vibrateOnce();
-            await _speak(
-              "บลูทูธถูกตัดการเชื่อมต่อ",
-            );
+            await _speak("บลูทูธถูกตัดการเชื่อมต่อ");
           }
         }
       });
 
       final services = await device.discoverServices();
-
       BluetoothCharacteristic? foundCharacteristic;
 
       for (final service in services) {
         if (service.uuid == serviceUuid) {
-          for (final characteristic
-              in service.characteristics) {
-            if (characteristic.uuid ==
-                characteristicUuid) {
+          for (final characteristic in service.characteristics) {
+            if (characteristic.uuid == characteristicUuid) {
               foundCharacteristic = characteristic;
               break;
             }
@@ -614,7 +759,6 @@ class _MotorHomePageState extends State<MotorHomePage>
       }
 
       motorCharacteristic = foundCharacteristic;
-
       _lastCommandSentAt = DateTime.now();
 
       if (mounted) {
@@ -631,7 +775,6 @@ class _MotorHomePageState extends State<MotorHomePage>
 
       _startHeartbeat();
       _startRssiMonitor();
-
     } catch (e) {
       _stopHeartbeat();
       _stopRssiMonitor();
@@ -645,7 +788,6 @@ class _MotorHomePageState extends State<MotorHomePage>
       }
 
       await _speak("เชื่อมต่อไม่สำเร็จ");
-
       debugPrint("CONNECT ERROR: $e");
     }
   }
@@ -661,7 +803,6 @@ class _MotorHomePageState extends State<MotorHomePage>
           statusText = "ยังไม่ได้เชื่อมต่อ ESP32";
         });
       }
-
       return;
     }
 
@@ -699,7 +840,6 @@ class _MotorHomePageState extends State<MotorHomePage>
           statusText = "ส่งคำสั่งไม่สำเร็จ";
         });
       }
-
       debugPrint("WRITE ERROR: $e");
     }
   }
@@ -708,15 +848,13 @@ class _MotorHomePageState extends State<MotorHomePage>
   // SEND SPEED COMMAND
   // ======================================================
 
-  Future<void> sendSpeedCommand(
-      String type, int speed) async {
+  Future<void> sendSpeedCommand(String type, int speed) async {
     if (!isConnected || motorCharacteristic == null) {
       if (mounted) {
         setState(() {
           statusText = "ยังไม่ได้เชื่อมต่อ ESP32";
         });
       }
-
       return;
     }
 
@@ -738,16 +876,10 @@ class _MotorHomePageState extends State<MotorHomePage>
       setState(() {
         if (upperType == "P") {
           propellerSpeed = clampedSpeed;
-
-          if (clampedSpeed == 0) {
-            _propellerActive = false;
-          }
+          if (clampedSpeed == 0) _propellerActive = false;
         } else if (upperType == "T") {
           beltSpeed = clampedSpeed;
-
-          if (clampedSpeed == 0) {
-            _beltActive = false;
-          }
+          if (clampedSpeed == 0) _beltActive = false;
         }
 
         statusText = "ปรับความเร็ว: $command";
@@ -758,7 +890,6 @@ class _MotorHomePageState extends State<MotorHomePage>
           statusText = "ส่งค่าความเร็วไม่สำเร็จ";
         });
       }
-
       debugPrint("SPEED ERROR: $e");
     }
   }
@@ -774,7 +905,6 @@ class _MotorHomePageState extends State<MotorHomePage>
     try {
       await sendCommand("S");
       await sendCommand("X");
-
       await esp32?.disconnect();
     } catch (e) {
       debugPrint("DISCONNECT ERROR: $e");
@@ -786,13 +916,10 @@ class _MotorHomePageState extends State<MotorHomePage>
       isConnected = false;
       esp32 = null;
       motorCharacteristic = null;
-
       _propellerActive = false;
       _beltActive = false;
-
       propellerSpeed = 0;
       beltSpeed = 0;
-
       statusText = "ตัดการเชื่อมต่อแล้ว";
     });
   }
@@ -839,9 +966,7 @@ class _MotorHomePageState extends State<MotorHomePage>
           child: Container(
             decoration: BoxDecoration(
               color: const Color(0xFF10101D),
-              borderRadius: BorderRadius.circular(
-                radius - 2,
-              ),
+              borderRadius: BorderRadius.circular(radius - 2),
             ),
             child: child,
           ),
@@ -857,11 +982,7 @@ class _MotorHomePageState extends State<MotorHomePage>
   Widget sectionTitle(String title, IconData icon) {
     return Row(
       children: [
-        Icon(
-          icon,
-          color: Colors.cyanAccent,
-          size: 23,
-        ),
+        Icon(icon, color: Colors.cyanAccent, size: 23),
         const SizedBox(width: 9),
         Expanded(
           child: Text(
@@ -902,10 +1023,7 @@ class _MotorHomePageState extends State<MotorHomePage>
           elevation: 8,
           shadowColor: color.withValues(alpha: 0.5),
           shape: CircleBorder(
-            side: BorderSide(
-              color: color,
-              width: 1.5,
-            ),
+            side: BorderSide(color: color, width: 1.5),
           ),
           padding: EdgeInsets.zero,
         ),
@@ -945,10 +1063,7 @@ class _MotorHomePageState extends State<MotorHomePage>
           elevation: 10,
           shadowColor: Colors.red,
           shape: const CircleBorder(
-            side: BorderSide(
-              color: Colors.redAccent,
-              width: 2,
-            ),
+            side: BorderSide(color: Colors.redAccent, width: 2),
           ),
         ),
         child: const Column(
@@ -1039,10 +1154,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                     ),
                   ),
                   const Padding(
-                    padding: EdgeInsets.only(
-                      bottom: 5,
-                      left: 4,
-                    ),
+                    padding: EdgeInsets.only(bottom: 5, left: 4),
                     child: Text(
                       "/ 250",
                       style: TextStyle(
@@ -1079,27 +1191,9 @@ class _MotorHomePageState extends State<MotorHomePage>
           const Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                "0",
-                style: TextStyle(
-                  color: Colors.white54,
-                  fontSize: 11,
-                ),
-              ),
-              Text(
-                "125",
-                style: TextStyle(
-                  color: Colors.white54,
-                  fontSize: 11,
-                ),
-              ),
-              Text(
-                "250",
-                style: TextStyle(
-                  color: Colors.white54,
-                  fontSize: 11,
-                ),
-              ),
+              Text("0", style: TextStyle(color: Colors.white54, fontSize: 11)),
+              Text("125", style: TextStyle(color: Colors.white54, fontSize: 11)),
+              Text("250", style: TextStyle(color: Colors.white54, fontSize: 11)),
             ],
           ),
         ],
@@ -1108,7 +1202,7 @@ class _MotorHomePageState extends State<MotorHomePage>
   }
 
   // ======================================================
-  // BUILD
+  // BUILD - หน้าควบคุมเดิม
   // ======================================================
 
   @override
@@ -1136,16 +1230,10 @@ class _MotorHomePageState extends State<MotorHomePage>
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        _signalIcon,
-                        color: _signalColor,
-                        size: 20,
-                      ),
+                      Icon(_signalIcon, color: _signalColor, size: 20),
                       const SizedBox(width: 4),
                       Text(
-                        _rssi == null || !isConnected
-                            ? '-- dBm'
-                            : '$_rssi dBm',
+                        _rssi == null || !isConnected ? '-- dBm' : '$_rssi dBm',
                         style: TextStyle(
                           color: _signalColor,
                           fontWeight: FontWeight.bold,
@@ -1156,10 +1244,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                   ),
                   Text(
                     _signalQuality,
-                    style: TextStyle(
-                      color: _signalColor,
-                      fontSize: 9,
-                    ),
+                    style: TextStyle(color: _signalColor, fontSize: 9),
                   ),
                 ],
               ),
@@ -1259,14 +1344,10 @@ class _MotorHomePageState extends State<MotorHomePage>
                           onChanged: _toggleSpeech,
                           activeThumbColor: Colors.cyanAccent,
                           secondary: Icon(
-                            speechEnabled
-                                ? Icons.volume_up
-                                : Icons.volume_off,
+                            speechEnabled ? Icons.volume_up : Icons.volume_off,
                             color: Colors.cyanAccent,
                           ),
-                          title: const Text(
-                            'เสียงพูดแจ้งเตือน',
-                          ),
+                          title: const Text('เสียงพูดแจ้งเตือน'),
                           subtitle: Text(
                             speechEnabled
                                 ? 'เปิดใช้งานเสียงภาษาไทย'
@@ -1281,40 +1362,26 @@ class _MotorHomePageState extends State<MotorHomePage>
                         children: [
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed: isScanning
-                                  ? null
-                                  : scanForESP32,
+                              onPressed: isScanning ? null : scanForESP32,
                               icon: const Icon(Icons.search),
                               label: Text(
-                                isScanning
-                                    ? "กำลังค้นหา..."
-                                    : "ค้นหา ESP32",
+                                isScanning ? "กำลังค้นหา..." : "ค้นหา ESP32",
                               ),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor:
-                                    const Color(0xFF172B42),
-                                foregroundColor:
-                                    Colors.cyanAccent,
+                                backgroundColor: const Color(0xFF172B42),
+                                foregroundColor: Colors.cyanAccent,
                               ),
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed: isConnected
-                                  ? disconnectESP32
-                                  : null,
-                              icon: const Icon(
-                                Icons.bluetooth_disabled,
-                              ),
-                              label: const Text(
-                                "ตัดการเชื่อมต่อ",
-                              ),
+                              onPressed: isConnected ? disconnectESP32 : null,
+                              icon: const Icon(Icons.bluetooth_disabled),
+                              label: const Text("ตัดการเชื่อมต่อ"),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor:
-                                    const Color(0xFF351522),
-                                foregroundColor:
-                                    Colors.redAccent,
+                                backgroundColor: const Color(0xFF351522),
+                                foregroundColor: Colors.redAccent,
                               ),
                             ),
                           ),
@@ -1325,9 +1392,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                       // SHOW ONLY ESP32_MOTOR
                       if (scanResults.isNotEmpty)
                         Container(
-                          constraints: const BoxConstraints(
-                            maxHeight: 150,
-                          ),
+                          constraints: const BoxConstraints(maxHeight: 150),
                           child: ListView.builder(
                             shrinkWrap: true,
                             itemCount: scanResults.length,
@@ -1335,10 +1400,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                               final result = scanResults[index];
                               final device = result.device;
 
-                              final name =
-                                  device.platformName.isNotEmpty
-                                      ? device.platformName
-                                      : result.advertisementData.advName;
+                              final name = device.platformName.isNotEmpty
+                                  ? device.platformName
+                                  : result.advertisementData.advName;
 
                               if (name.trim() != "ESP32_MOTOR") {
                                 return const SizedBox.shrink();
@@ -1350,9 +1414,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                                   color: Colors.cyanAccent,
                                 ),
                                 title: const Text("ESP32_MOTOR"),
-                                subtitle: Text(
-                                  device.remoteId.str,
-                                ),
+                                subtitle: Text(device.remoteId.str),
                                 trailing: ElevatedButton(
                                   onPressed: () {
                                     connectToESP32(device);
@@ -1418,8 +1480,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                               const SizedBox(height: 20),
                               speedSlider(
                                 title: "PROPELLER SPEED",
-                                subtitle:
-                                    "ปรับความเร็วใบพัด M1 และ M2 พร้อมกัน",
+                                subtitle: "ปรับความเร็วใบพัด M1 และ M2 พร้อมกัน",
                                 speed: propellerSpeed,
                                 color: Colors.cyanAccent,
                                 onChanged: (value) {
@@ -1443,10 +1504,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                           padding: const EdgeInsets.all(14),
                           child: Column(
                             children: [
-                              sectionTitle(
-                                "มอเตอร์สายพาน",
-                                Icons.conveyor_belt,
-                              ),
+                              sectionTitle("มอเตอร์สายพาน", Icons.conveyor_belt),
                               const SizedBox(height: 5),
                               const Align(
                                 alignment: Alignment.centerLeft,
@@ -1470,12 +1528,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                                       icon: const Icon(Icons.play_arrow),
                                       label: const Text("เปิดสายพาน"),
                                       style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            const Color(0xFF123D2B),
-                                        foregroundColor:
-                                            Colors.greenAccent,
-                                        padding:
-                                            const EdgeInsets.symmetric(
+                                        backgroundColor: const Color(0xFF123D2B),
+                                        foregroundColor: Colors.greenAccent,
+                                        padding: const EdgeInsets.symmetric(
                                           vertical: 15,
                                         ),
                                         side: const BorderSide(
@@ -1493,11 +1548,9 @@ class _MotorHomePageState extends State<MotorHomePage>
                                       icon: const Icon(Icons.stop),
                                       label: const Text("ปิดสายพาน"),
                                       style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            const Color(0xFF3A1421),
+                                        backgroundColor: const Color(0xFF3A1421),
                                         foregroundColor: Colors.redAccent,
-                                        padding:
-                                            const EdgeInsets.symmetric(
+                                        padding: const EdgeInsets.symmetric(
                                           vertical: 15,
                                         ),
                                         side: const BorderSide(
@@ -1511,8 +1564,7 @@ class _MotorHomePageState extends State<MotorHomePage>
                               const SizedBox(height: 20),
                               speedSlider(
                                 title: "CONVEYOR SPEED",
-                                subtitle:
-                                    "ปรับความเร็วสายพาน M3 แยกอิสระ",
+                                subtitle: "ปรับความเร็วสายพาน M3 แยกอิสระ",
                                 speed: beltSpeed,
                                 color: Colors.greenAccent,
                                 onChanged: (value) {
@@ -1578,3 +1630,8 @@ class _MotorHomePageState extends State<MotorHomePage>
     super.dispose();
   }
 }
+'''
+
+path = Path("/mnt/data/main.dart")
+path.write_text(code, encoding="utf-8")
+print(f"สร้างไฟล์เรียบร้อย: {path} ({len(code.splitlines())} บรรทัด)")
