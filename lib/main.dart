@@ -1,6 +1,4 @@
-from pathlib import Path
-
-code = r"""import 'dart:async';
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -1305,9 +1303,3 @@ class _MotorHomePageState extends State<MotorHomePage>
     super.dispose();
   }
 }
-"""
-
-path = Path("/mnt/data/main.dart")
-path.write_text(code, encoding="utf-8")
-print(f"สร้างไฟล์ main.dart เรียบร้อย: {path}")
-print(f"จำนวนบรรทัด: {len(code.splitlines())}")
